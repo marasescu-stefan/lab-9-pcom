@@ -63,22 +63,49 @@ void run_chat_server(int listenfd) {
   connfd1 = accept(listenfd, (struct sockaddr *)&client_addr1, &clen1);
   DIE(connfd1 < 0, "accept");
 
-  printf("Astept connectarea clientului 2...\n");
-  connfd2 = accept(listenfd, (struct sockaddr *)&client_addr2, &clen2);
-  DIE(connfd2 < 0, "accept");
-
   while (1) {
-    printf("Primesc de la 1 si trimit catre 2...\n");
-    int rc = receive_and_send(connfd1, connfd2, sizeof(struct chat_packet));
-    if (rc <= 0) {
-      break;
-    }
 
-    printf("Primesc de la 2 si trimit catre 1...\n");
-    rc = receive_and_send(connfd2, connfd1, sizeof(struct chat_packet));
-    if (rc <= 0) {
-      break;
-    }
+	char header[1024];
+	int rc = recv_all(connfd1, &header, sizeof(header));
+	DIE(rc < 0, "n am primit header\n");
+  if (rc == 0)
+    break; // INCHIDEM CONEXIUNEA
+
+	header[rc] = '\0';
+
+	printf("Am primit\n%s\n", header);
+
+	char ip[256];
+	int port;
+	sscanf((strstr(header, "Host:")), "Host: %[^:]:%d", ip, &port);
+	printf("%s\n%d\n", ip, port);
+
+
+	const int destfd = socket(AF_INET, SOCK_STREAM, 0);
+  	DIE(destfd < 0, "socket");
+
+	int socket_len = sizeof(struct sockaddr_in);
+	memset(&client_addr2, 0, socket_len);
+  client_addr2.sin_family = AF_INET;
+  client_addr2.sin_port = htons(port);
+  rc = inet_pton(AF_INET, ip, &client_addr2.sin_addr.s_addr);
+  DIE(rc <= 0, "inet_pton");
+
+    rc = connect(destfd, (const struct sockaddr *)&client_addr2, sizeof(client_addr2));
+  DIE(rc < 0, "bind");
+
+  int resp = send_all(destfd, &header, strlen(header));
+  DIE(resp < 0, "send buba\n");
+
+	char reply[4096] = {0};
+	int resp2 = recv(destfd, reply, sizeof(reply) - 1, 0);
+	DIE(resp2 < 0, "recv buba\n");
+
+	int resp3 = send_all(connfd1, reply, resp2);
+	DIE(resp3 < 0, "buba send\n");
+
+	printf("Aici: %s\n", reply);
+
   }
 
   // Inchidem conexiunile si socketii creati
